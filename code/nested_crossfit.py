@@ -15,7 +15,6 @@ import numpy as np
 import pandas as pd
 import torch
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score
 from threadpoolctl import threadpool_limits
 
 SOURCE, OUT = single.SOURCE, single.OUT
@@ -174,7 +173,7 @@ def main():
     similarities = single.similarity_matrix(fp)
     draws = np.load(SOURCE / "formal_draws.npy",mmap_mode="r")
     historical = pd.read_csv(SOURCE / "replay/policy_runs.csv").set_index(["partition","seed","policy","quota_pct"])
-    archive_log = json.loads((SOURCE/"formal_train_log.json").read_text())["per_run"]
+    archive_log = json.loads((SOURCE/"formal_train_log.json").read_text(encoding="utf-8"))
     inputs = ["formal_partitions.npz","formal_draws.npy","pilot_X.npy","pilot_dev_index.npy","split_pampa.csv"]
     hashes = {name:single.input_hash(SOURCE/name) for name in inputs}
     code_hash = single.input_hash(Path(__file__).resolve())
@@ -189,7 +188,7 @@ def main():
         for s,seed in enumerate(SEEDS):
             start = time.monotonic()
             frozen = draws[p,s,:,0]
-            assert any(v["p"]==p and v["s"]==s and v["auc_1draw"]==round(roc_auc_score(y,frozen),4) for v in archive_log)
+            single.validate_logged_draws(archive_log, p, s, fold, y, draws[p, s])
             original,_ = single.replay.observer(frozen,np.zeros(len(y)),sims,fold,y,1,"basic")
             path = OUT / f"nested_all_p{p}_s{s}.npz"
             if path.exists():

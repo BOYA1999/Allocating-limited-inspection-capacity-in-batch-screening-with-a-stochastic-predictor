@@ -1,5 +1,8 @@
 """Download the public computational inputs and verify their original byte digests."""
+import argparse
+import csv
 from hashlib import sha256
+import json
 from pathlib import Path
 import time
 from urllib.error import URLError
@@ -24,12 +27,18 @@ INPUTS = {
         "989fafe7a645c396d8f8000093762c76df7b158e31e5fb93cdbefa10c61426d5",
     ),
 }
+HISTORICAL_INPUT = {
+    "pampa_ncats_release72.csv": (
+        "https://dataverse.harvard.edu/api/access/datafile/6580521",
+        "08e78ff09d62b61e76f431c248b786b6d52e234e2a7f4c0ca860aff4aa8f0395",
+    ),
+}
 
 
-def ensure_inputs(root=ROOT):
+def ensure_inputs(root=ROOT, inputs=INPUTS):
     folder = Path(root) / "data" / "raw"
     folder.mkdir(parents=True, exist_ok=True)
-    for name, (url, expected) in INPUTS.items():
+    for name, (url, expected) in inputs.items():
         target = folder / name
         if target.is_file():
             if sha256(target.read_bytes()).hexdigest() != expected:
@@ -56,5 +65,30 @@ def ensure_inputs(root=ROOT):
         print(f"Downloaded and verified {name}", flush=True)
 
 
+def compare_releases(root=ROOT):
+    """Compare ordered IDs, structure strings and binary labels in both releases."""
+    ensure_inputs(root, {**HISTORICAL_INPUT, "pampa_ncats.tab": INPUTS["pampa_ncats.tab"]})
+    raw = root / "data" / "raw"
+    with (raw / "pampa_ncats_release72.csv").open(encoding="utf-8", newline="") as stream:
+        reader = csv.reader(stream)
+        if next(reader) != ["Drug ID", "Drug", "Y"]:
+            raise ValueError("Unexpected release 72 header")
+        # Each original data row is itself quoted as one CSV field.
+        earlier = [next(csv.reader([record])) for record, in reader]
+    with (raw / "pampa_ncats.tab").open(encoding="utf-8", newline="") as stream:
+        later = [(row["Drug_ID"], row["Drug"], row["Y"]) for row in csv.DictReader(stream, delimiter="\t")]
+    if len(earlier) != len(later) or any(tuple(a[:2]) != b[:2] for a, b in zip(earlier, later)):
+        raise ValueError("Ordered IDs or structures differ between releases")
+    labels = [(int(a[2]), int(b[2])) for a, b in zip(earlier, later)]
+    return {"matched_rows": len(labels), "distinct_cids": len({b[0] for b in later}),
+            "flipped_binary_labels": sum({old, new} == {0, 1} for old, new in labels),
+            "release72_ones": sum(old for old, _ in labels), "release73_ones": sum(new for _, new in labels)}
+
+
 if __name__ == "__main__":
-    ensure_inputs()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--label-history", action="store_true", help="Verify the archived label inversion")
+    if parser.parse_args().label_history:
+        print(json.dumps(compare_releases(), indent=2))
+    else:
+        ensure_inputs()

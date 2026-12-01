@@ -120,6 +120,7 @@ def main():
                 per_fold.append((round(float(auc), 3), round(float(loss), 4)))
             print(f"P{p} seed {seed}: fold AUC {[x[0] for x in per_fold]}")
             log["runs"].append({"partition": p, "seed": seed,
+                                "auc_1draw": round(float(roc_auc_score(y, draws[p, si, :, 0])), 4),
                                 "fold_auc": [x[0] for x in per_fold],
                                 "fold_loss": [x[1] for x in per_fold]})
         # RF baseline with seed 0

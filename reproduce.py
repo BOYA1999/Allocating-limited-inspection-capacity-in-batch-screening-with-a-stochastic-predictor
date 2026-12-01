@@ -29,6 +29,10 @@ FULL = (
     ("compare_designs.py",),
     ("analyze_budget_families.py",),
     ("external_replay.py",),
+    ("cost_crossover.py", "--output", "results/replay/cost_crossover.json"),
+    ("external_review_analysis.py", "--validation", "results/validation"),
+    ("boundary_rescoring.py",),
+    ("stage_calibration.py", "--validation", "results/validation"),
 )
 ANALYSIS = (
     ("replay_policies.py",),
@@ -38,6 +42,10 @@ ANALYSIS = (
     ("compare_designs.py",),
     ("analyze_budget_families.py",),
     ("endpoint_seeds.py", "--summarize-only"),
+    ("cost_crossover.py", "--output", "results/replay/cost_crossover.json"),
+    ("external_review_analysis.py", "--validation", "results/validation"),
+    ("boundary_rescoring.py",),
+    ("stage_calibration.py", "--validation", "results/validation"),
 )
 
 

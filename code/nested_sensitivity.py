@@ -110,6 +110,30 @@ def evaluate(name, allocation_fold, quotas, scores, decisions, y, groups, items)
             "conditional_bootstrap_replicates": int(valid.sum())}
 
 
+def validate_logged_draws(log, partition, seed_index, fold, outcomes, draws):
+    """Check this prediction array against the training record for its actual fit."""
+    if "runs" in log:
+        seed = training.SEEDS[seed_index]
+        matches = [r for r in log["runs"] if (r["partition"], r["seed"]) == (partition, seed)]
+    else:
+        matches = [r for r in log["per_run"] if (r["p"], r["s"]) == (partition, seed_index)]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one training run for partition {partition}, seed index {seed_index}")
+    row = matches[0]
+    if "fold_auc" in row:
+        means = draws.mean(axis=1)
+        observed = [round(float(roc_auc_score(outcomes[fold == k], means[fold == k])), 3)
+                    for k in np.unique(fold)]
+        if observed != row["fold_auc"]:
+            raise ValueError(f"Fold AUCs differ for partition {partition}, seed index {seed_index}")
+    if "auc_1draw" in row:
+        observed = round(float(roc_auc_score(outcomes, draws[:, 0])), 4)
+        if observed != row["auc_1draw"]:
+            raise ValueError(f"First-draw AUC differs for partition {partition}, seed index {seed_index}")
+    if "fold_auc" not in row and "auc_1draw" not in row:
+        raise ValueError("The training record contains no comparable AUC")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     source_rows = np.load(SOURCE / "pilot_dev_index.npy")
@@ -128,11 +152,11 @@ def main():
     maccs = np.stack([training.maccs(s) for s in dev.Drug])
     descriptors = np.asarray([training.desc(s) for s in dev.Drug], dtype=np.float32)
     sim = similarity_matrix(fp)
-    frozen = np.load(SOURCE / "formal_draws.npy", mmap_mode="r")[0, 0, :, 0]
+    draws = np.load(SOURCE / "formal_draws.npy", mmap_mode="r")[0, 0]
+    frozen = draws[:, 0]
     assert np.isfinite(frozen).all() and np.isfinite(descriptors).all()
     summary_archive = json.loads((SOURCE / "formal_train_log.json").read_text(encoding="utf-8"))
-    log_run = next(r for r in summary_archive["per_run"] if r["p"] == 0 and r["s"] == 0)
-    assert round(float(roc_auc_score(y, frozen)), 4) == log_run["auc_1draw"]
+    validate_logged_draws(summary_archive, 0, 0, fold, y, draws)
 
     labels = np.unique(fold)
     assert np.array_equal(labels, np.arange(5)) and len(y) == 1628
